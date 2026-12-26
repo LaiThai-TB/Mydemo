@@ -3,52 +3,422 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Mydemo — LaiThai-TB</title>
+  <title>Snake Game — Mydemo</title>
   <style>
+    * { box-sizing: border-box; }
     body {
       margin: 0;
       min-height: 100vh;
-      display: grid;
-      place-items: center;
-      font-family: system-ui, sans-serif;
-      background: linear-gradient(135deg, #0f172a, #1e293b);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      padding: 16px;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top, #1e293b, #0f172a 70%);
       color: #f8fafc;
+      user-select: none;
     }
-    .card {
+    .header {
+      width: 100%;
+      max-width: 420px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.4rem;
+      color: #38bdf8;
+    }
+    .scores {
+      display: flex;
+      gap: 12px;
+      font-size: 0.95rem;
+    }
+    .badge {
       background: #1e293b;
       border: 1px solid #334155;
-      border-radius: 16px;
-      padding: 32px 40px;
-      text-align: center;
-      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.35);
-      max-width: 420px;
+      border-radius: 10px;
+      padding: 6px 12px;
     }
-    h1 { margin: 0 0 8px; color: #38bdf8; }
-    p { color: #cbd5e1; line-height: 1.5; }
-    button {
-      margin-top: 16px;
-      padding: 10px 20px;
+    .badge b { color: #facc15; }
+    .board-wrap {
+      position: relative;
+      width: 100%;
+      max-width: 420px;
+      aspect-ratio: 1;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 2px solid #334155;
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.45);
+      background: #0b1120;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.8);
+      backdrop-filter: blur(4px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      text-align: center;
+      padding: 20px;
+    }
+    .overlay.hidden { display: none; }
+    .overlay h2 {
+      margin: 0;
+      font-size: 1.6rem;
+      color: #38bdf8;
+    }
+    .overlay p {
+      margin: 0;
+      color: #cbd5e1;
+      font-size: 0.95rem;
+      line-height: 1.5;
+    }
+    .btn {
+      margin-top: 8px;
+      padding: 10px 24px;
       border: none;
-      border-radius: 8px;
+      border-radius: 10px;
       background: #38bdf8;
       color: #0f172a;
-      font-weight: 600;
+      font-size: 1rem;
+      font-weight: 700;
       cursor: pointer;
+      transition: transform 0.1s, background 0.15s;
     }
-    button:hover { background: #7dd3fc; }
+    .btn:hover { background: #7dd3fc; }
+    .btn:active { transform: scale(0.96); }
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(3, 56px);
+      grid-template-rows: repeat(2, 48px);
+      gap: 8px;
+      margin-top: 2px;
+    }
+    .pad {
+      border: 1px solid #334155;
+      border-radius: 10px;
+      background: #1e293b;
+      color: #f8fafc;
+      font-size: 1.2rem;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .pad:active { background: #334155; }
+    .up { grid-column: 2; grid-row: 1; }
+    .left { grid-column: 1; grid-row: 2; }
+    .down { grid-column: 2; grid-row: 2; }
+    .right { grid-column: 3; grid-row: 2; }
+    .hint {
+      font-size: 0.85rem;
+      color: #94a3b8;
+      text-align: center;
+    }
+    .hint a { color: #38bdf8; text-decoration: none; }
   </style>
 </head>
 <body>
-  <div class="card">
-    <h1>Xin chào từ GitHub Pages!</h1>
-    <p>Đây là trang web đầu tiên mình deploy bằng Git &amp; GitHub.</p>
-    <button onclick="dem()">Bấm thử: <span id="count">0</span></button>
+  <div class="header">
+    <h1>🐍 Rắn Săn Mồi</h1>
+    <div class="scores">
+      <div class="badge">Điểm: <b id="score">0</b></div>
+      <div class="badge">Kỷ lục: <b id="best">0</b></div>
+    </div>
   </div>
+
+  <div class="board-wrap">
+    <canvas id="game" width="400" height="400"></canvas>
+    <div id="overlay" class="overlay">
+      <h2 id="ov-title">Sẵn sàng?</h2>
+      <p id="ov-desc">Dùng phím mũi tên / WASD để điều khiển.<br />Nhấn Space để tạm dừng.</p>
+      <button id="start-btn" class="btn">Bắt đầu</button>
+    </div>
+  </div>
+
+  <div class="controls" aria-label="Điều khiển cảm ứng">
+    <button class="pad up" data-dir="0,-1">▲</button>
+    <button class="pad left" data-dir="-1,0">◀</button>
+    <button class="pad down" data-dir="0,1">▼</button>
+    <button class="pad right" data-dir="1,0">▶</button>
+  </div>
+
+  <div class="hint">
+    Deploy bằng GitHub Pages · <a href="https://github.com/LaiThai-TB/Mydemo" target="_blank">LaiThai-TB/Mydemo</a>
+  </div>
+
   <script>
-    let n = 0;
-    function dem() {
-      document.getElementById("count").textContent = ++n;
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const scoreEl = document.getElementById("score");
+    const bestEl = document.getElementById("best");
+    const overlay = document.getElementById("overlay");
+    const ovTitle = document.getElementById("ov-title");
+    const ovDesc = document.getElementById("ov-desc");
+    const startBtn = document.getElementById("start-btn");
+
+    const COLS = 20;
+    const ROWS = 20;
+    const CELL = canvas.width / COLS;
+    const BEST_KEY = "mydemo_snake_best";
+
+    let best = Number(localStorage.getItem(BEST_KEY) || 0);
+    bestEl.textContent = best;
+
+    let snake = [];
+    let dir = { x: 1, y: 0 };
+    let inputQueue = [];
+    let food = { x: 15, y: 10 };
+    let score = 0;
+    let state = "ready"; // ready | running | paused | over
+    let stepMs = 140;
+    let lastTime = 0;
+    let acc = 0;
+
+    function resetGame() {
+      snake = [
+        { x: 10, y: 10 },
+        { x: 9, y: 10 },
+        { x: 8, y: 10 },
+      ];
+      dir = { x: 1, y: 0 };
+      inputQueue = [];
+      score = 0;
+      stepMs = 140;
+      acc = 0;
+      scoreEl.textContent = score;
+      spawnFood();
     }
+
+    function spawnFood() {
+      const occupied = new Set(snake.map((s) => `${s.x},${s.y}`));
+      const empty = [];
+      for (let y = 0; y < ROWS; y++) {
+        for (let x = 0; x < COLS; x++) {
+          if (!occupied.has(`${x},${y}`)) empty.push({ x, y });
+        }
+      }
+      if (empty.length > 0) {
+        food = empty[Math.floor(Math.random() * empty.length)];
+      }
+    }
+
+    function queueDir(dx, dy) {
+      const last = inputQueue.length ? inputQueue[inputQueue.length - 1] : dir;
+      if (dx === -last.x && dy === -last.y) return;
+      if (dx === last.x && dy === last.y) return;
+      if (inputQueue.length < 2) inputQueue.push({ x: dx, y: dy });
+    }
+
+    function showOverlay(title, desc, btnText) {
+      ovTitle.textContent = title;
+      ovDesc.innerHTML = desc;
+      startBtn.textContent = btnText;
+      overlay.classList.remove("hidden");
+    }
+
+    function startGame() {
+      if (state === "paused") {
+        state = "running";
+        overlay.classList.add("hidden");
+        return;
+      }
+      resetGame();
+      state = "running";
+      overlay.classList.add("hidden");
+    }
+
+    function togglePause() {
+      if (state === "running") {
+        state = "paused";
+        showOverlay("Tạm dừng", "Nhấn Space hoặc nút bên dưới để chơi tiếp.", "Tiếp tục");
+      } else if (state === "paused") {
+        state = "running";
+        overlay.classList.add("hidden");
+      }
+    }
+
+    function endGame(won) {
+      state = "over";
+      if (score > best) {
+        best = score;
+        localStorage.setItem(BEST_KEY, String(best));
+        bestEl.textContent = best;
+      }
+      showOverlay(
+        won ? "🎉 Thắng tuyệt đối!" : "Thua rồi!",
+        `Điểm của bạn: <b>${score}</b> · Kỷ lục: <b>${best}</b>`,
+        "Chơi lại"
+      );
+    }
+
+    function step() {
+      if (inputQueue.length) dir = inputQueue.shift();
+      const head = { x: snake[0].x + dir.x, y: snake[0].y + dir.y };
+
+      if (head.x < 0 || head.x >= COLS || head.y < 0 || head.y >= ROWS) {
+        endGame(false);
+        return;
+      }
+
+      const willEat = head.x === food.x && head.y === food.y;
+      const bodyToCheck = willEat ? snake : snake.slice(0, -1);
+      if (bodyToCheck.some((s) => s.x === head.x && s.y === head.y)) {
+        endGame(false);
+        return;
+      }
+
+      snake.unshift(head);
+      if (willEat) {
+        score += 1;
+        scoreEl.textContent = score;
+        if (score > best) {
+          best = score;
+          localStorage.setItem(BEST_KEY, String(best));
+          bestEl.textContent = best;
+        }
+        stepMs = Math.max(70, 140 - score * 2);
+        if (snake.length === COLS * ROWS) {
+          endGame(true);
+          return;
+        }
+        spawnFood();
+      } else {
+        snake.pop();
+      }
+    }
+
+    function drawRoundedRect(x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, r);
+      ctx.fill();
+    }
+
+    function draw(now) {
+      ctx.fillStyle = "#0b1120";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Lưới nền mờ
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.08)";
+      ctx.lineWidth = 1;
+      for (let i = 1; i < COLS; i++) {
+        ctx.beginPath();
+        ctx.moveTo(i * CELL, 0);
+        ctx.lineTo(i * CELL, canvas.height);
+        ctx.stroke();
+      }
+      for (let i = 1; i < ROWS; i++) {
+        ctx.beginPath();
+        ctx.moveTo(0, i * CELL);
+        ctx.lineTo(canvas.width, i * CELL);
+        ctx.stroke();
+      }
+
+      // Mồi (hiệu ứng nhấp nháy nhẹ)
+      const pulse = 1 + Math.sin(now / 180) * 0.1;
+      const fx = food.x * CELL + CELL / 2;
+      const fy = food.y * CELL + CELL / 2;
+      ctx.save();
+      ctx.shadowColor = "#fb7185";
+      ctx.shadowBlur = 12;
+      ctx.fillStyle = "#f43f5e";
+      ctx.beginPath();
+      ctx.arc(fx, fy, (CELL * 0.36) * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Thân rắn
+      for (let i = snake.length - 1; i >= 0; i--) {
+        const s = snake[i];
+        const isHead = i === 0;
+        const pad = isHead ? 1 : 2;
+        ctx.fillStyle = isHead ? "#38bdf8" : i % 2 === 0 ? "#0ea5e9" : "#0284c7";
+        drawRoundedRect(
+          s.x * CELL + pad,
+          s.y * CELL + pad,
+          CELL - pad * 2,
+          CELL - pad * 2,
+          isHead ? 6 : 5
+        );
+
+        if (isHead) {
+          const cx = s.x * CELL + CELL / 2;
+          const cy = s.y * CELL + CELL / 2;
+          const fwdX = dir.x * 4;
+          const fwdY = dir.y * 4;
+          const sideX = -dir.y * 4;
+          const sideY = dir.x * 4;
+          ctx.fillStyle = "#0f172a";
+          ctx.beginPath();
+          ctx.arc(cx + fwdX + sideX, cy + fwdY + sideY, 2.1, 0, Math.PI * 2);
+          ctx.arc(cx + fwdX - sideX, cy + fwdY - sideY, 2.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    function loop(now) {
+      if (!lastTime) lastTime = now;
+      const dt = Math.min(now - lastTime, 100);
+      lastTime = now;
+
+      if (state === "running") {
+        acc += dt;
+        while (acc >= stepMs && state === "running") {
+          step();
+          acc -= stepMs;
+        }
+      }
+
+      draw(now);
+      requestAnimationFrame(loop);
+    }
+
+    const keyMap = {
+      ArrowUp: [0, -1], w: [0, -1], W: [0, -1],
+      ArrowDown: [0, 1], s: [0, 1], S: [0, 1],
+      ArrowLeft: [-1, 0], a: [-1, 0], A: [-1, 0],
+      ArrowRight: [1, 0], d: [1, 0], D: [1, 0],
+    };
+
+    window.addEventListener("keydown", (e) => {
+      if (keyMap[e.key]) {
+        e.preventDefault();
+        if (state === "running") {
+          const [dx, dy] = keyMap[e.key];
+          queueDir(dx, dy);
+        }
+      } else if (e.key === " " || e.key === "p" || e.key === "P") {
+        e.preventDefault();
+        if (state === "ready" || state === "over") startGame();
+        else togglePause();
+      } else if (e.key === "Enter" && (state === "ready" || state === "over")) {
+        startGame();
+      }
+    });
+
+    document.querySelectorAll(".pad").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (state !== "running") startGame();
+        const [dx, dy] = btn.dataset.dir.split(",").map(Number);
+        queueDir(dx, dy);
+      });
+    });
+
+    startBtn.addEventListener("click", startGame);
+
+    resetGame();
+    requestAnimationFrame(loop);
   </script>
 </body>
 </html>
